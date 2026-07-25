@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Penduduk Padukuhan Gombang</title>
+    
+    <!-- Meta PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Data Padukuhan Gombang">
+    <meta name="theme-color" content="#0d6efd">
+
+    <!-- Bootstrap CSS CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Tesseract.js (OCR) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- SheetJS (Excel) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        .camera-box {
+            background-color: #f8f9fa;
+            border: 2px dashed #0d6efd;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+        }
+        .btn-camera {
+            background-color: #0d6efd;
+            color: #fff;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+        .btn-camera:hover {
+            background-color: #0b5ed7;
+            color: #fff;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="#"><i class="fa-solid fa-cloud me-2"></i>Data Penduduk Padukuhan Gombang</a>
+            <span class="badge bg-light text-primary fw-normal" id="statusKoneksi"><i class="fa-solid fa-spinner fa-spin"></i> Menghubungkan Cloud...</span>
+        </div>
+    </nav>
+
+    <div class="container my-4">
+        
+        <!-- Dashboard Ringkasan -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card bg-primary text-white border-0 shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">Total KK</h6>
+                        <h2 class="fw-bold mb-0" id="totalWarga">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-success text-white border-0 shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">KK Induk</h6>
+                        <h2 class="fw-bold mb-0" id="totalInduk">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-warning text-dark border-0 shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">KK Tempel</h6>
+                        <h2 class="fw-bold mb-0" id="totalTempel">0</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-info text-white border-0 shadow-sm">
+                    <div class="card-body">
+                        <h6 class="card-title">Total Keseluruhan Jiwa</h6>
+                        <div class="d-flex align-items-center mt-1">
+                            <input type="number" id="inputTotalJiwa" class="form-control form-control-sm me-2 text-dark fw-bold" style="max-width: 110px;" placeholder="0" onchange="simpanTotalJiwaCloud()">
+                            <small class="text-white">Jiwa</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- Form Input Data -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white fw-bold">
+                        <i class="fa-solid fa-user-plus me-1"></i> Tambah / Edit Data KK
+                    </div>
+                    <div class="card-body">
+                        
+                        <!-- Fitur Scan Foto KTP/KK (Akses Kamera Langsung & Galeri) -->
+                        <div class="camera-box mb-3">
+                            <label class="form-label fw-bold text-primary mb-2">
+                                <i class="fa-solid fa-camera-retro me-1"></i> Scan KTP / KK (Akurat)
+                            </label>
+                            
+                            <div class="d-grid gap-2">
+                                <!-- Input Kamera Langsung (Buka Kamera HP) -->
+                                <button type="button" class="btn btn-camera btn-sm" onclick="document.getElementById('fotoKamera').click()">
+                                    <i class="fa-solid fa-camera me-1"></i> Ambil Foto via Kamera
+                                </button>
+                                <input type="file" id="fotoKamera" accept="image/*" capture="environment" class="d-none" onchange="prosesOcrKtp(event)">
+
+                                <!-- Input Upload File Galeri -->
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('fotoGaleri').click()">
+                                    <i class="fa-solid fa-image me-1"></i> Pilih dari Galeri
+                                </button>
+                                <input type="file" id="fotoGaleri" accept="image/*" class="d-none" onchange="prosesOcrKtp(event)">
+                            </div>
+
+                            <div id="statusOcr" class="mt-2 text-primary small d-none fw-bold">
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                Memproses & Mengekstrak Data KTP...
+                            </div>
+                        </div>
+
+                        <hr>
+
+                        <form id="formWarga">
+                            <input type="hidden" id="editDocId" value="">
+                            
+                            <div class="mb-3">
+                                <label for="noKk" class="form-label">Nomor KK (16 Digit)</label>
+                                <input type="number" class="form-control" id="noKk" required placeholder="3403xxxx">
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="nik" class="form-label">NIK (16 Digit)</label>
+                                <input type="number" class="form-control" id="nik" required placeholder="3403xxxx">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="nama" class="form-label">Nama</label>
+                                <input type="text" class="form-control" id="nama" required placeholder="Nama lengkap">
+                            </div>
+
+                            <!-- Input Tempat dan Tanggal Lahir -->
+                            <div class="mb-3">
+                                <label class="form-label">Tempat, Tanggal Lahir</label>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <input type="text" class="form-control" id="tmptLahir" placeholder="Kota/Kab" required>
+                                    </div>
+                                    <div class="col-6">
+                                        <input type="date" class="form-control" id="tglLahir" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="gender" class="form-label">Jenis Kelamin</label>
+                                <select class="form-select" id="gender" required>
+                                    <option value="Laki-Laki">Laki-Laki</option>
+                                    <option value="Perempuan">Perempuan</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="rtRw" class="form-label">RT / RW</label>
+                                <input type="text" class="form-control" id="rtRw" placeholder="Contoh: RT 01 / RW 02" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="statusTinggal" class="form-label">Status Kartu Keluarga</label>
+                                <select class="form-select" id="statusTinggal" required>
+                                    <option value="KK Induk">KK Induk</option>
+                                    <option value="KK Tempel">KK Tempel</option>
+                                </select>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100" id="btnSimpan">
+                                <i class="fa-solid fa-cloud-arrow-up me-1"></i> Simpan ke Cloud
+                            </button>
+                            <button type="button" class="btn btn-secondary w-100 mt-2 d-none" id="btnBatal" onclick="resetForm()">
+                                Batal Edit
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Data Warga -->
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-3">
+                                <span class="fw-bold"><i class="fa-solid fa-list me-1"></i> Daftar Penduduk</span>
+                            </div>
+                            <div class="col-md-3">
+                                <select id="filterRtRw" class="form-select form-select-sm" onchange="tampilkanData()">
+                                    <option value="">-- Semua RT/RW --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <input type="text" id="cariData" class="form-control form-control-sm" placeholder="Cari Data..." onkeyup="tampilkanData()">
+                            </div>
+                            <div class="col-md-3 text-end">
+                                <button class="btn btn-sm btn-success w-100 fw-bold" onclick="eksporKeExcel()">
+                                    <i class="fa-solid fa-file-excel me-1"></i> Ekspor Excel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>No. KK</th>
+                                        <th>NIK</th>
+                                        <th>Nama</th>
+                                        <th>Tempat, Tgl Lahir</th>
+                                        <th>Jenis Kelamin</th>
+                                        <th>RT/RW</th>
+                                        <th>Status KK</th>
+                                        <th class="text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabelWarga">
+                                    <!-- Data dari Firebase -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Firebase SDK Modul -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { 
+            getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, setDoc 
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // Configuration Firebase Anda
+        const firebaseConfig = {
+            apiKey: "PASTE_API_KEY_ANDA_DI_SINI",
+            authDomain: "PASTE_AUTH_DOMAIN_ANDA",
+            projectId: "PASTE_PROJECT_ID_ANDA",
+            storageBucket: "PASTE_STORAGE_BUCKET_ANDA",
+            messagingSenderId: "PASTE_SENDER_ID_ANDA",
+            appId: "PASTE_APP_ID_ANDA"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let dataWargaCloud = [];
+
+        document.getElementById('statusKoneksi').innerHTML = '<i class="fa-solid fa-check-circle me-1"></i> Terhubung ke Cloud';
+        document.getElementById('statusKoneksi').className = 'badge bg-success text-white fw-normal';
+
+        // Real-time Listener
+        const wargaRef = collection(db, "warga_gombang");
+        onSnapshot(wargaRef, (snapshot) => {
+            dataWargaCloud = [];
+            snapshot.forEach((doc) => {
+                dataWargaCloud.push({ id: doc.id, ...doc.data() });
+            });
+            perbaruiDropdownRtRw();
+            tampilkanData();
+        });
+
+        // Sync Total Jiwa
+        const configRef = doc(db, "pengaturan", "global");
+        onSnapshot(configRef, (docSnap) => {
+            if (docSnap.exists()) {
+                document.getElementById('inputTotalJiwa').value = docSnap.data().totalJiwa || 0;
+            }
+        });
+
+        window.simpanTotalJiwaCloud = async function() {
+            const total = document.getElementById('inputTotalJiwa').value;
+            await setDoc(doc(db, "pengaturan", "global"), { totalJiwa: parseInt(total) || 0 }, { merge: true });
+        };
+
+        // Simpan / Update Data
+        const form = document.getElementById('formWarga');
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const docId = document.getElementById('editDocId').value;
+
+            const wargaData = {
+                noKk: document.getElementById('noKk').value,
+                nik: document.getElementById('nik').value,
+                nama: document.getElementById('nama').value,
+                tmptLahir: document.getElementById('tmptLahir').value,
+                tglLahir: document.getElementById('tglLahir').value,
+                gender: document.getElementById('gender').value,
+                rtRw: document.getElementById('rtRw').value,
+                statusTinggal: document.getElementById('statusTinggal').value
+            };
+
+            try {
+                if (docId === "") {
+                    await addDoc(collection(db, "warga_gombang"), wargaData);
+                } else {
+                    await updateDoc(doc(db, "warga_gombang", docId), wargaData);
+                }
+                resetForm();
+            } catch (error) {
+                alert("Gagal menyimpan data ke Cloud: " + error.message);
+            }
+        });
+
+        // Edit Data
+        window.editWarga = function(id) {
+            const item = dataWargaCloud.find(w => w.id === id);
+            if (!item) return;
+
+            document.getElementById('editDocId').value = item.id;
+            document.getElementById('noKk').value = item.noKk || '';
+            document.getElementById('nik').value = item.nik;
+            document.getElementById('nama').value = item.nama;
+            document.getElementById('tmptLahir').value = item.tmptLahir || '';
+            document.getElementById('tglLahir').value = item.tglLahir || '';
+            document.getElementById('gender').value = item.gender;
+            document.getElementById('rtRw').value = item.rtRw;
+            document.getElementById('statusTinggal').value = item.statusTinggal;
+
+            document.getElementById('btnSimpan').innerHTML = '<i class="fa-solid fa-pen-to-square me-1"></i> Update Data Cloud';
+            document.getElementById('btnBatal').classList.remove('d-none');
+        };
+
+        // Hapus Data
+        window.hapusWarga = async function(id) {
+            if (confirm('Apakah Anda yakin ingin menghapus data ini dari Cloud?')) {
+                try {
+                    await deleteDoc(doc(db, "warga_gombang", id));
+                } catch (error) {
+                    alert("Gagal menghapus data: " + error.message);
+                }
+            }
+        };
+
+        // Reset Form
+        window.resetForm = function() {
+            form.reset();
+            document.getElementById('editDocId').value = "";
+            document.getElementById('btnSimpan').innerHTML = '<i class="fa-solid fa-cloud-arrow-up me-1"></i> Simpan ke Cloud';
+            document.getElementById('btnBatal').classList.add('d-none');
+        };
+
+        // Tampilkan Data
+        window.tampilkanData = function() {
+            const tbody = document.getElementById('tabelWarga');
+            const kataKunci = document.getElementById('cariData').value.toLowerCase();
+            const filterRtRw = document.getElementById('filterRtRw').value;
+            
+            tbody.innerHTML = '';
+            let countInduk = 0;
+            let countTempel = 0;
+
+            dataWargaCloud.forEach((warga) => {
+                if(warga.statusTinggal === 'KK Induk') countInduk++;
+                else countTempel++;
+
+                const cocokKataKunci = warga.nama.toLowerCase().includes(kataKunci) || 
+                                       warga.nik.includes(kataKunci) || 
+                                       (warga.noKk && warga.noKk.includes(kataKunci));
+                const cocokRtRw = filterRtRw === '' || (warga.rtRw && warga.rtRw.trim() === filterRtRw);
+
+                if (cocokKataKunci && cocokRtRw) {
+                    const tr = document.createElement('tr');
+                    const tempatTgl = `${warga.tmptLahir ? warga.tmptLahir + ', ' : ''}${formatTanggalIndo(warga.tglLahir)}`;
+
+                    tr.innerHTML = `
+                        <td><small class="text-muted">${warga.noKk || '-'}</small></td>
+                        <td><small class="text-muted">${warga.nik}</small></td>
+                        <td class="fw-bold">${warga.nama}</td>
+                        <td><small>${tempatTgl}</small></td>
+                        <td>${warga.gender}</td>
+                        <td>${warga.rtRw}</td>
+                        <td>
+                            <span class="badge ${warga.statusTinggal === 'KK Induk' ? 'bg-success' : 'bg-warning text-dark'}">
+                                ${warga.statusTinggal}
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            <button class="btn btn-sm btn-outline-primary me-1" onclick="editWarga('${warga.id}')">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="hapusWarga('${warga.id}')">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                }
+            });
+
+            document.getElementById('totalWarga').innerText = dataWargaCloud.length;
+            document.getElementById('totalInduk').innerText = countInduk;
+            document.getElementById('totalTempel').innerText = countTempel;
+        };
+
+        window.perbaruiDropdownRtRw = function() {
+            const selectFilter = document.getElementById('filterRtRw');
+            const nilaiSaatIni = selectFilter.value;
+            
+            const daftarRtRw = [...new Set(dataWargaCloud.map(w => w.rtRw ? w.rtRw.trim() : ''))].sort();
+            
+            selectFilter.innerHTML = '<option value="">-- Semua RT/RW --</option>';
+            daftarRtRw.forEach(rtRw => {
+                if(rtRw) {
+                    const option = document.createElement('option');
+                    option.value = rtRw;
+                    option.textContent = rtRw;
+                    if(rtRw === nilaiSaatIni) option.selected = true;
+                    selectFilter.appendChild(option);
+                }
+            });
+        };
+
+        // Ekspor Excel
+        window.eksporKeExcel = function() {
+            if (dataWargaCloud.length === 0) {
+                alert('Belum ada data penduduk untuk diekspor!');
+                return;
+            }
+
+            const dataFormatted = dataWargaCloud.map((item, index) => ({
+                "No": index + 1,
+                "Nomor KK": item.noKk ? `'${item.noKk}` : '-',
+                "NIK": item.nik ? `'${item.nik}` : '-',
+                "Nama Lengkap": item.nama,
+                "Tempat, Tanggal Lahir": `${item.tmptLahir ? item.tmptLahir + ', ' : ''}${formatTanggalIndo(item.tglLahir)}`,
+                "Jenis Kelamin": item.gender,
+                "RT / RW": item.rtRw,
+                "Status KK": item.statusTinggal
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(dataFormatted);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Data Penduduk");
+            XLSX.writeFile(workbook, "Data_Penduduk_Padukuhan_Gombang.xlsx");
+        };
+
+        function formatTanggalIndo(stringTanggal) {
+            if(!stringTanggal) return '-';
+            const [tahun, bulan, tanggal] = stringTanggal.split('-');
+            return `${tanggal}/${bulan}/${tahun}`;
+        }
+    </script>
+
+    <!-- Script OCR Pemindai KTP/KK Tingkat Lanjut -->
+    <script>
+        // Fungsi pembersih karakter samar khas kesalahan OCR angka KTP
+        function bersihkanNomorOcr(str) {
+            if (!str) return '';
+            return str.replace(/O|o|D/g, '0')
+                      .replace(/I|l|L|i/g, '1')
+                      .replace(/B/g, '8')
+                      .replace(/S|s/g, '5')
+                      .replace(/Z|z/g, '2')
+                      .replace(/\D/g, ''); // Ambil angka saja
+        }
+
+        async function prosesOcrKtp(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const statusOcr = document.getElementById('statusOcr');
+            statusOcr.classList.remove('d-none');
+
+            try {
+                // Inisialisasi Tesseract dengan Bahasa Indonesia & Inggris
+                const worker = await Tesseract.createWorker(['ind', 'eng']);
+                const ret = await worker.recognize(file);
+                const text = ret.data.text;
+                await worker.terminate();
+
+                console.log("--- HASIL OCR KTP ---");
+                console.log(text);
+
+                // 1. Dapatkan NIK / NO KK (Deret 16 Angka)
+                const barisSemua = text.split('\n');
+                let angka16Ditemukan = [];
+
+                barisSemua.forEach(baris => {
+                    const kataKata = baris.split(/\s+/);
+                    kataKata.forEach(k => {
+                        const dibersihkan = bersihkanNomorOcr(k);
+                        if (dibersihkan.length === 16) {
+                            angka16Ditemukan.push(dibersihkan);
+                        }
+                    });
+                });
+
+                if (angka16Ditemukan.length > 0) {
+                    document.getElementById('nik').value = angka16Ditemukan[0];
+                    if (angka16Ditemukan.length > 1) {
+                        document.getElementById('noKk').value = angka16Ditemukan[1];
+                    } else if(!document.getElementById('noKk').value) {
+                        document.getElementById('noKk').value = angka16Ditemukan[0];
+                    }
+                }
+
+                // 2. Dapatkan NAMA
+                for (let i = 0; i < barisSemua.length; i++) {
+                    const line = barisSemua[i].toUpperCase();
+                    if (line.includes('NAMA')) {
+                        let nama = line.replace(/.*NAMA\s*[:;-]*/, '')
+                                       .replace(/[^A-Z\s,']/g, '')
+                                       .trim();
+                        if (!nama && barisSemua[i + 1]) {
+                            nama = barisSemua[i + 1].replace(/[^A-Z\s,']/gi, '').trim();
+                        }
+                        if (nama) {
+                            document.getElementById('nama').value = nama;
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Dapatkan TEMPAT & TANGGAL LAHIR (TTL)
+                for (let i = 0; i < barisSemua.length; i++) {
+                    const line = barisSemua[i].toUpperCase();
+                    if (line.includes('TEMPAT') || line.includes('LAHIR') || line.includes('TTL')) {
+                        let bagianTtl = line.replace(/.*(TEMPAT|LAHIR|TTL)\s*[:;-]*/, '').trim();
+                        
+                        // Ekstraksi pola tanggal DD-MM-YYYY / DD/MM/YYYY
+                        const matchTgl = bagianTtl.match(/(\d{2})[-/.](\d{2})[-/.](\d{4})/);
+                        if (matchTgl) {
+                            const [full, dd, mm, yyyy] = matchTgl;
+                            document.getElementById('tglLahir').value = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+                            
+                            // Ekstraksi Tempat Lahir (sebelum koma/tanggal)
+                            let tempat = bagianTtl.split(/,|\d{2}[-/.]/)[0].replace(/[^A-Z\s]/g, '').trim();
+                            if (tempat) {
+                                document.getElementById('tmptLahir').value = tempat;
+                            }
+                        }
+                    }
+                }
+
+                // 4. Dapatkan JENIS KELAMIN
+                if (text.toUpperCase().includes('LAKI')) {
+                    document.getElementById('gender').value = 'Laki-Laki';
+                } else if (text.toUpperCase().includes('PEREMPUAN')) {
+                    document.getElementById('gender').value = 'Perempuan';
+                }
+
+                // 5. Dapatkan RT / RW
+                const matchRtRw = text.match(/RT\s*[/.]?\s*RW\s*[:;-]?\s*(\d{2,3})\s*[/.]\s*(\d{2,3})/i) ||
+                                  text.match(/(\d{2,3})\s*[/.]\s*(\d{2,3})/);
+                if (matchRtRw && matchRtRw.length >= 3) {
+                    const rt = matchRtRw[1].padStart(2, '0');
+                    const rw = matchRtRw[2].padStart(2, '0');
+                    document.getElementById('rtRw').value = `RT ${rt} / RW ${rw}`;
+                }
+
+                alert('Pemindaian Selesai! Mohon periksa & lengkapi kembali data jika ada pembacaan foto yang kurang jelas.');
+
+            } catch (error) {
+                console.error(error);
+                alert('Gagal membaca gambar. Pastikan pencahayaan foto KTP/KK cukup terang dan fokus.');
+            } finally {
+                statusOcr.classList.add('d-none');
+                event.target.value = '';
+            }
+        }
+    </script>
+</body>
+</html>
